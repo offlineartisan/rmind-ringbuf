@@ -10,7 +10,6 @@
 #include <time.h>
 
 #include "ringbuf.h"
-#include "ringbuf_rattle.h"
 
 #define RBUF_OFF_MAX (0x7fffffffffffffffULL)
 
@@ -36,34 +35,6 @@ static int cmp_double(const void *a, const void *b) {
 static double median25(double arr[25]) {
     qsort(arr, 25, sizeof(double), cmp_double);
     return arr[12];
-}
-
-static void bench_scan_ffi(size_t nw) {
-    uint64_t seens[64];
-    uint8_t regs[64];
-    for (size_t i = 0; i < nw; i++) {
-        regs[i] = (uint8_t)((i % 2 == 0) ? 1 : 0);
-        seens[i] = regs[i] ? ((i == nw / 2) ? 512 : RBUF_OFF_MAX) : RBUF_OFF_MAX;
-    }
-    volatile uint64_t sink = 0;
-    const int iters = 100000;
-    double tb[25], to[25];
-    for (int r = 0; r < 25; r++) {
-        double t0 = now_ns();
-        for (int i = 0; i < iters; i++) {
-            sink += ringbuf_rattle_ready_scan_base(seens, nw, regs, nw, 100);
-        }
-        tb[r] = (now_ns() - t0) / iters;
-
-        t0 = now_ns();
-        for (int i = 0; i < iters; i++) {
-            sink += ringbuf_rattle_ready_scan_opt(seens, nw, 100);
-        }
-        to[r] = (now_ns() - t0) / iters;
-    }
-    printf("rattle_scan nw=%2zu | base=%6.2f ns | opt=%6.2f ns | ratio=%4.2fx\n",
-           nw, median25(tb), median25(to), median25(tb) / median25(to));
-    (void)sink;
 }
 
 static void bench_1t_ringbuf(unsigned nw) {
@@ -97,7 +68,7 @@ static void bench_1t_ringbuf(unsigned nw) {
 static ringbuf_t *G_rb;
 static uint8_t G_buf[65536];
 static pthread_barrier_t G_bar;
-static volatile bool G_stop;
+static _Atomic bool G_stop;
 static uint64_t G_prod_cnt[16];
 
 static void *prod_fn(void *arg) {
@@ -109,7 +80,7 @@ static void *prod_fn(void *arg) {
     while (!G_stop) {
         ssize_t off = ringbuf_acquire(G_rb, w, 32);
         if (off >= 0) {
-            *(uint64_t *)&G_buf[off] = c;
+            memcpy(&G_buf[off], &c, sizeof(c));
             ringbuf_produce(G_rb, w);
             c++;
         }
@@ -158,9 +129,6 @@ static void bench_mpsc(unsigned nprod) {
 
 int main(void) {
     pin_cpu(0);
-    bench_scan_ffi(4);
-    bench_scan_ffi(16);
-    bench_scan_ffi(64);
     bench_1t_ringbuf(1);
     bench_1t_ringbuf(4);
     bench_1t_ringbuf(16);

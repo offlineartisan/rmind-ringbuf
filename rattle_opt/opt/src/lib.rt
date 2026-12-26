@@ -3,7 +3,7 @@
 
 use ringbuf_base::RBUF_OFF_MAX;
 
-/// Optimized worker ready-offset scan matching our native `ringbuf_consume` patch:
+/// Experimental sentinel-based worker scan, separate from the native layout change:
 /// omits the per-worker `registered` load/branch by relying on the sentinel invariant
 /// (`unregistered => seen_off == RBUF_OFF_MAX`).
 /// Proved bit-for-bit identical to `ringbuf_base::ready_scan_base` for any valid `regs`.
