@@ -1,0 +1,1 @@
+Isolate ringbuf cache lines and simplify worker scan in ringbuf_consume
