@@ -264,8 +264,7 @@ ringbuf_acquire(ringbuf_t *rbuf, ringbuf_worker_t *w, size_t len)
 	 *
 	 * No need for memory_order_release, since CAS issued a fence.
 	 */
-	atomic_store_explicit(&w->seen_off, w->seen_off & ~WRAP_LOCK_BIT,
-	    memory_order_relaxed);
+	atomic_store_explicit(&w->seen_off, next, memory_order_relaxed);
 
 	/*
 	 * If we set the WRAP_LOCK_BIT in the 'next' (because we exceed
@@ -354,6 +353,9 @@ retry:
 		 */
 		if (seen_off >= written) {
 			ready = MIN(seen_off, ready);
+			if (ready == written) {
+				break;
+			}
 		}
 		ASSERT(ready >= written);
 	}
