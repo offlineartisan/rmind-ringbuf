@@ -1,0 +1,19 @@
+from Prim.Native.Nat use min, suc, zero
+from Rattle.ringbuf_base.specs use rbuf_off_max, ready_scan_prefix, sentinel_inv
+from RattleGenerated.Prelude use List, leb, ℕ, ◌≡◌
+from native.List use get_or
+from std.Bool use cond
+
+-- Optimized branch-free-of-`registered` worker scan prefix.
+abbrev pub ready_scan_opt_prefix : List ℕ → ℕ → ℕ → ℕ
+ready_scan_opt_prefix _ _ zero = rbuf_off_max
+ready_scan_opt_prefix seens written (suc n) =
+    let acc = ready_scan_opt_prefix seens written n in
+    let s = get_or seens n rbuf_off_max in
+    cond (leb written s) (min s acc) acc
+
+abbrev pub ready_scan_base_spec : List ℕ → List ℕ → ℕ → ℕ → ℕ
+ready_scan_base_spec = ready_scan_prefix
+
+abbrev pub sentinel_inv_opt : List ℕ → List ℕ → Type 0
+sentinel_inv_opt = sentinel_inv

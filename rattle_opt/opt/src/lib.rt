@@ -1,0 +1,57 @@
+#![targets("x86_64-linux")]
+#![total]
+
+use ringbuf_base::RBUF_OFF_MAX;
+
+/// Optimized worker ready-offset scan matching our native `ringbuf_consume` patch:
+/// omits the per-worker `registered` load/branch by relying on the sentinel invariant
+/// (`unregistered => seen_off == RBUF_OFF_MAX`).
+/// Proved bit-for-bit identical to `ringbuf_base::ready_scan_base` for any valid `regs`.
+pub fn ready_scan_opt(seen_offs: &[u64], written: u64) -> u64
+    requires written_le_max { written ≤ 9223372036854775807 }
+    ensures opt_eq { result ≡ specs.ready_scan_opt_prefix seen_offs.now written (length seen_offs.now) }
+    ensures base_eq {
+        (regs : List ℕ) →
+            length seen_offs.now ≡ length regs →
+            specs.sentinel_inv_opt seen_offs.now regs →
+            result ≡ specs.ready_scan_base_spec seen_offs.now regs written (length seen_offs.now)
+    }
+{
+    let n = seen_offs.len();
+    let mut ready: u64 = RBUF_OFF_MAX;
+    let mut i: usize = 0;
+    while i < n {
+        let s = seen_offs[i];
+        if s >= written && s < ready {
+            ready = s;
+        }
+        i += 1;
+    }
+    ready
+}
+
+/// Optimized `ringbuf_acquire` unlock store: writes `next` directly instead of reloading
+/// volatile `w->seen_off & ~WRAP_LOCK_BIT`.
+pub fn acquire_unlock_off_opt(next: u64) -> u64
+    requires bounded { next ≤ 4294967295 }
+    ensures value { result ≡ next }
+{
+    next
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{acquire_unlock_off_opt, ready_scan_opt};
+    use ringbuf_base::{acquire_unlock_off_base, ready_scan_base, RBUF_OFF_MAX};
+
+    #[test]
+    fn test_opt_matches_base_under_sentinel_inv()
+        panics_only_if { ⊤ }
+    {
+        let seens: [u64; 4] = [RBUF_OFF_MAX, 120, 50, RBUF_OFF_MAX];
+        let regs: [u8; 4] = [0, 1, 1, 0];
+        assert_eq!(ready_scan_opt(&seens, 80), ready_scan_base(&seens, &regs, 80));
+        assert_eq!(ready_scan_opt(&seens, 10), ready_scan_base(&seens, &regs, 10));
+        assert_eq!(acquire_unlock_off_opt(12345), acquire_unlock_off_base(12345));
+    }
+}

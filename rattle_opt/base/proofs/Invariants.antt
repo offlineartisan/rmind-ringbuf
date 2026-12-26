@@ -1,0 +1,14 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ringbuf_base.crate.given use ready_scan_base-given
+from Rattle.ringbuf_base.specs use ready_scan_prefix
+from RattleGenerated.Prelude use length, ℕ, ◌-◌, ◌≡◌, ◌≤◌
+
+abbrev pub ready_scan_base {𝓁} : ready_scan_base-given {𝓁, _}
+ready_scan_base = record {
+  loop-i = λ now.
+    (now.i ≤ length now.seen_offs.now)
+    × (now.ready ≡ ready_scan_prefix now.seen_offs.now now.regs.now now.written now.i);
+  loop-i-measure = λ now. now.n - now.i;
+}

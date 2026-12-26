@@ -1,0 +1,55 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from Rattle.ringbuf_base.specs use rbuf_off_max, ready_scan_prefix, sentinel_inv
+from Rattle.ringbuf_opt.crate.needs use
+    ready_scan_opt-loop-i-preserved-goal,
+    ready_scan_opt-returns-clause-base_eq-goal
+from Rattle.ringbuf_opt.specs use ready_scan_opt_prefix
+from RattleGenerated.Prelude use List, length, refl, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.List use elements, get_elem?-eq-get_or, get_or, lengths
+from std.Path use ap, ◌∙◌
+
+pub ruleset default_tactic = (auto, with_elements, with_lists, elements, lengths)
+
+-- Key invariant lemma: `ready_scan_opt_prefix` never exceeds `rbuf_off_max`.
+pub opt_prefix_le_max : (seens : List ℕ) (written n : ℕ) → ready_scan_opt_prefix seens written n ≤ rbuf_off_max
+opt_prefix_le_max _ _ zero = omega
+opt_prefix_le_max seens written (suc n) =
+    let ih = opt_prefix_le_max seens written n in
+    grind (ih)
+
+-- Equivalence theorem by induction on `n`: under `sentinel_inv`, omitting the `registered` check
+-- yields the exact same `ready` offset as `ready_scan_prefix` (`ringbuf_consume` reference).
+pub opt_eq_base_prefix :
+    (seens regs : List ℕ) (written n : ℕ)
+    → n ≤ length seens
+    → length seens ≡ length regs
+    → sentinel_inv seens regs
+    → ready_scan_opt_prefix seens written n ≡ ready_scan_prefix seens regs written n
+opt_eq_base_prefix _ _ _ zero _ _ _ = refl
+opt_eq_base_prefix seens regs written (suc n) hn hlen hinv =
+    let hn' : n ≤ length seens = omega in
+    let hlt : n < length seens = omega in
+    let ih = opt_eq_base_prefix seens regs written n hn' hlen hinv in
+    let hle = opt_prefix_le_max seens written n in
+    let hzero = hinv.0 n hlt in
+    grind (ih, hle, hzero)
+
+pub ready_scan_opt-loop-i-preserved {𝓁} : ready_scan_opt-loop-i-preserved-goal {𝓁}
+ready_scan_opt-loop-i-preserved known =
+    let hnext : known.loop-i.i + 1 ≡ suc known.loop-i.i = omega in
+    let hstep = ap (λ n. ready_scan_opt_prefix known.args.seen_offs.now known.args.written n) hnext in
+    let hsi : known.loop-i.i < length known.args.seen_offs.now = omega in
+    let hseen = get_elem?-eq-get_or known.args.seen_offs.now rbuf_off_max hsi in
+    (omega, grind (hstep, hseen))
+
+pub ready_scan_opt-returns-clause-base_eq {𝓁} : ready_scan_opt-returns-clause-base_eq-goal {𝓁}
+ready_scan_opt-returns-clause-base_eq known regs hlen hinv =
+    let hopt : known.loop-i.ready ≡ ready_scan_opt_prefix known.args.seen_offs.now known.args.written (length known.args.seen_offs.now) =
+        grind
+    in
+    let hle : length known.args.seen_offs.now ≤ length known.args.seen_offs.now = omega in
+    hopt ∙ opt_eq_base_prefix known.args.seen_offs.now regs known.args.written (length known.args.seen_offs.now) hle hlen hinv

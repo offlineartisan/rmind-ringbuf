@@ -1,0 +1,27 @@
+from Prim.Native.Nat use min, suc, zero
+from RattleGenerated.Prelude use List, leb, length, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.Bool use eqb
+from native.List use get_or
+from std.Bool use cond
+from std.List use [], ◌∷◌
+
+-- RBUF_OFF_MAX = (2^63 - 1) = 9223372036854775807
+abbrev pub rbuf_off_max : ℕ
+rbuf_off_max = 9223372036854775807
+
+-- Single-worker update matching upstream `ringbuf_consume` (`src/ringbuf.c:346-357`).
+abbrev pub ready_step_base : ℕ → ℕ → ℕ → ℕ → ℕ
+ready_step_base written acc seen reg =
+    cond (eqb reg 0) acc (cond (leb written seen) (min seen acc) acc)
+
+-- Prefix fold over `0 .. n` matching upstream `ringbuf_consume` loop.
+abbrev pub ready_scan_prefix : List ℕ → List ℕ → ℕ → ℕ → ℕ
+ready_scan_prefix _ _ _ zero = rbuf_off_max
+ready_scan_prefix seens regs written (suc n) =
+    ready_step_base written (ready_scan_prefix seens regs written n) (get_or seens n rbuf_off_max) (get_or regs n 0)
+
+-- Unregistered workers hold sentinel `RBUF_OFF_MAX`, and all active `seen_off <= RBUF_OFF_MAX`.
+abbrev pub sentinel_inv : List ℕ → List ℕ → Type 0
+sentinel_inv seens regs =
+    ((i : ℕ) → i < length seens → get_or regs i 0 ≡ 0 → get_or seens i rbuf_off_max ≡ rbuf_off_max)
+    × ((i : ℕ) → i < length seens → get_or seens i rbuf_off_max ≤ rbuf_off_max)

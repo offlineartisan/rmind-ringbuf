@@ -1,0 +1,51 @@
+#![targets("x86_64-linux")]
+#![total]
+
+pub const RBUF_OFF_MASK: u64 = 0x0000_0000_ffff_ffff;
+pub const WRAP_LOCK_BIT: u64 = 0x8000_0000_0000_0000;
+pub const RBUF_OFF_MAX: u64 = 0x7fff_ffff_ffff_ffff;
+
+/// Reference model of upstream `ringbuf_consume` worker scan (`src/ringbuf.c:334-359`).
+pub fn ready_scan_base(seen_offs: &[u64], regs: &[u8], written: u64) -> u64
+    requires len_eq { length seen_offs.now ≡ length regs.now }
+    ensures value { result ≡ specs.ready_scan_prefix seen_offs.now regs.now written (length seen_offs.now) }
+{
+    let n = seen_offs.len();
+    let mut ready: u64 = RBUF_OFF_MAX;
+    let mut i: usize = 0;
+    while i < n {
+        if regs[i] != 0 {
+            let s = seen_offs[i];
+            if s >= written && s < ready {
+                ready = s;
+            }
+        }
+        i += 1;
+    }
+    ready
+}
+
+/// Reference model of upstream `ringbuf_acquire` unlock store (`w->seen_off & ~WRAP_LOCK_BIT`).
+pub fn acquire_unlock_off_base(next: u64) -> u64
+    requires bounded { next ≤ 4294967295 }
+    ensures value { result ≡ next }
+{
+    let locked = next | WRAP_LOCK_BIT;
+    locked & !WRAP_LOCK_BIT
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{acquire_unlock_off_base, ready_scan_base, RBUF_OFF_MAX};
+
+    #[test]
+    fn test_ready_scan_base()
+        panics_only_if { ⊤ }
+    {
+        let seens: [u64; 4] = [0, 120, 50, RBUF_OFF_MAX];
+        let regs: [u8; 4] = [0, 1, 1, 1];
+        assert_eq!(ready_scan_base(&seens, &regs, 80), 120);
+        assert_eq!(ready_scan_base(&seens, &regs, 10), 50);
+        assert_eq!(acquire_unlock_off_base(12345), 12345);
+    }
+}

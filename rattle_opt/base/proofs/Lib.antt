@@ -1,0 +1,24 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from Rattle.ringbuf_base.crate.needs use
+    ready_scan_base-loop-i-preserved-goal
+from Rattle.ringbuf_base.specs use rbuf_off_max, ready_scan_prefix, ready_step_base
+from RattleGenerated.Prelude use List, length, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.Bits use bit_laws, digit_laws
+from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths
+from std.Path use ap, ◌∙◌
+
+pub ruleset default_tactic = (auto, with_elements, with_lists, elements, lengths, bit_laws, digit_laws)
+
+pub ready_scan_base-loop-i-preserved {𝓁} : ready_scan_base-loop-i-preserved-goal {𝓁}
+ready_scan_base-loop-i-preserved known =
+    let hnext : known.loop-i.i + 1 ≡ suc known.loop-i.i = omega in
+    let hstep = ap (λ n. ready_scan_prefix known.args.seen_offs.now known.args.regs.now known.args.written n) hnext in
+    let hri : known.loop-i.i < length known.args.regs.now = omega in
+    let hsi : known.loop-i.i < length known.args.seen_offs.now = omega in
+    let hreg = get_elem?-eq-get_or known.args.regs.now 0 hri in
+    let hseen = get_elem?-eq-get_or known.args.seen_offs.now rbuf_off_max hsi in
+    (omega, grind (hstep, hreg, hseen))

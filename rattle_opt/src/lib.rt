@@ -1,0 +1,40 @@
+#![targets("x86_64-linux")]
+
+use ringbuf_base::{acquire_unlock_off_base, ready_scan_base, RBUF_OFF_MASK, RBUF_OFF_MAX};
+use ringbuf_opt::{acquire_unlock_off_opt, ready_scan_opt};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ringbuf_rattle_ready_scan_base(
+    seen_offs: &[u64],
+    regs: &[u8],
+    written: u64,
+) -> u64 {
+    if seen_offs.len() != regs.len() {
+        return RBUF_OFF_MAX;
+    }
+    ready_scan_base(seen_offs, regs, written)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ringbuf_rattle_ready_scan_opt(seen_offs: &[u64], written: u64) -> u64 {
+    if written > RBUF_OFF_MAX {
+        return RBUF_OFF_MAX;
+    }
+    ready_scan_opt(seen_offs, written)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ringbuf_rattle_unlock_off_base(next: u64) -> u64 {
+    if next > RBUF_OFF_MASK {
+        return 0;
+    }
+    acquire_unlock_off_base(next)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ringbuf_rattle_unlock_off_opt(next: u64) -> u64 {
+    if next > RBUF_OFF_MASK {
+        return 0;
+    }
+    acquire_unlock_off_opt(next)
+}
